@@ -1,0 +1,17 @@
+listen_addr = '0.0.0.0:8082'
+max_hours = 48
+auth_key = 'replace-with-a-secret'
+database = 'sqlite://./balance.db?mode=rwc'
+
+[[upstream]]
+type = 'sub2api'
+url = 'https://example.com'
+api_key = 'sk-xxxx'
+factor = 0.07
+
+[[upstream]]
+type = 'new-api'
+url = 'https://example.com'
+api_key = 'sk-xxxx'
+user_id = '1234'
+factor = 0.07

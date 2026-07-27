@@ -1,0 +1,13 @@
+/target/
+
+# Runtime configuration, data, and local Docker bind mount
+/config.toml
+*.db
+*.db-*
+/app/
+
+# Local tooling and operating-system files
+.env
+.env.*
+!.env.example
+.DS_Store

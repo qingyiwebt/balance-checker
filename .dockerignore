@@ -1,0 +1,7 @@
+.git
+.codegraph
+target
+app
+balance.db
+*.db
+config.toml

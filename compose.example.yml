@@ -1,0 +1,14 @@
+services:
+  balance-checker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: balance-checker:local
+    platform: linux/amd64
+    environment:
+      PUID: "${PUID:?Set PUID to your host UID}"
+      PGID: "${PGID:?Set PGID to your host GID}"
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./app:/app
