@@ -10,7 +10,7 @@ pub(crate) struct Config {
     pub(crate) upstream: Vec<Upstream>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub(crate) struct Upstream {
     #[serde(rename = "type")]
     pub(crate) kind: String,

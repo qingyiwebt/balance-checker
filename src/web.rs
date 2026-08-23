@@ -15,6 +15,7 @@ use sea_orm::{
     ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
 };
 use thiserror::Error;
+use tokio::task::JoinSet;
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
 
@@ -76,26 +77,32 @@ async fn tick(
         return Ok(StatusCode::UNAUTHORIZED);
     }
 
-    let mut total = 0.0;
+    let mut tasks = JoinSet::new();
     for upstream in &state.config.upstream {
-        let mut value = match upstream.kind.as_str() {
-            "sub2api" => fetch_sub2api(&state.client, upstream).await?,
-            "new-api" => fetch_new_api(&state.client, upstream).await?,
-            other => {
+        let client = state.client.clone();
+        let upstream = upstream.clone();
+        tasks.spawn(async move {
+            let result = fetch_upstream(&client, &upstream).await;
+            (upstream, result)
+        });
+    }
+
+    let mut total = 0.0;
+    while let Some(result) = tasks.join_next().await {
+        match result {
+            Ok((_upstream, Ok(value))) => total += value,
+            Ok((upstream, Err(error))) => {
                 error!(
-                    upstream_type = other,
-                    "unsupported upstream type; treating as zero"
+                    upstream_type = %upstream.kind,
+                    upstream_url = %upstream.url,
+                    %error,
+                    "upstream failed; treating as zero"
                 );
-                0.0
             }
-        };
-        if let Some(factor) = upstream.factor {
-            if !factor.is_finite() || factor == 0.0 {
-                return Err(AppError::InvalidFactor);
+            Err(error) => {
+                error!(%error, "upstream task failed; treating as zero");
             }
-            value /= factor;
         }
-        total += value;
     }
 
     let now = Utc::now();
@@ -117,6 +124,27 @@ async fn tick(
 fn authorized(headers: &HeaderMap, auth_key: &str) -> bool {
     let expected = format!("Bearer {auth_key}");
     headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()) == Some(expected.as_str())
+}
+
+async fn fetch_upstream(client: &Client, upstream: &Upstream) -> Result<f64, AppError> {
+    let mut value = match upstream.kind.as_str() {
+        "sub2api" => fetch_sub2api(client, upstream).await?,
+        "new-api" => fetch_new_api(client, upstream).await?,
+        other => {
+            error!(
+                upstream_type = other,
+                "unsupported upstream type; treating as zero"
+            );
+            0.0
+        }
+    };
+    if let Some(factor) = upstream.factor {
+        if !factor.is_finite() || factor == 0.0 {
+            return Err(AppError::InvalidFactor);
+        }
+        value /= factor;
+    }
+    Ok(value)
 }
 
 async fn fetch_sub2api(client: &Client, upstream: &Upstream) -> Result<f64, AppError> {
